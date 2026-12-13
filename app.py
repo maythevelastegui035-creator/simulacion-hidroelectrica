@@ -104,3 +104,4 @@ st.info(
     "ecuaciones del simulador anulando las pérdidas. Por tanto, sirve como "
     "referencia analítica para cuantificar su efecto, pero no sustituye "
     "una validación con datos experimentales."
+)
