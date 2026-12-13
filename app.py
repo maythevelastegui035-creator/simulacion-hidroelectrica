@@ -249,6 +249,29 @@ else:
 # RESULTADOS COMPLETOS DEL SISTEMA
 # ==========================================
 
+st.markdown(
+    """
+    <style>
+    div[data-testid="stMetric"] {
+        background-color: #F0F9FF;
+        border: 1px solid #BAE6FD;
+        border-radius: 12px;
+        padding: 14px 18px;
+        box-shadow: 0 2px 6px rgba(14, 165, 233, 0.06);
+        margin-bottom: 10px;
+    }
+    div[data-testid="stMetric"] label {
+        color: #0369A1 !important;
+        font-weight: 600 !important;
+    }
+    div[data-testid="stMetric"] div[data-testid="stMetricValue"] {
+        color: #0F172A !important;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 st.subheader("Resultados hidráulicos y energéticos")
 
 c1, c2, c3, c4 = st.columns(4)
