@@ -1,4 +1,4 @@
-﻿from dataclasses import dataclass
+from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -41,16 +41,21 @@ def factor_friccion_darcy(Re: float, eps: float, D: float) -> tuple[float, str]:
     return float(f_calc), regimen
 
 
-def simular_escenario(p: ParametrosCentral) -> dict:
+def simular_escenario(p: ParametrosCentral, sin_perdidas: bool = False) -> dict:
     area = np.pi * (p.D ** 2) / 4.0
     vel = p.Q / area
     re = (p.rho * vel * p.D) / p.mu
     f, regimen = factor_friccion_darcy(re, p.eps, p.D)
 
     carga_cinetica = (vel ** 2) / (2.0 * p.g)
-    hf = f * (p.L / p.D) * carga_cinetica
-    hm = p.sum_K * carga_cinetica
-    hL = hf + hm
+    if sin_perdidas:
+        hf = 0.0
+        hm = 0.0
+        hL = 0.0
+    else:
+        hf = f * (p.L / p.D) * carga_cinetica
+        hm = p.sum_K * carga_cinetica
+        hL = hf + hm
 
     Hn = p.Hb - hL
     P2_man_pa = p.rho * p.g * (Hn - carga_cinetica)
@@ -226,8 +231,9 @@ p_nominal = ParametrosCentral(
     eta_t=eta_t_in, eta_g=eta_g_in
 )
 
-res_act = simular_escenario(p_actual)
-res_nom = simular_escenario(p_nominal)
+res_act = simular_escenario(p_actual, sin_perdidas=False)
+res_act_ideal = simular_escenario(p_actual, sin_perdidas=True)
+res_nom = simular_escenario(p_nominal, sin_perdidas=False)
 alertas = evaluar_alertas(res_act, res_nom)
 
 estado_glob = alertas["global"]
@@ -245,89 +251,34 @@ else:
 
 st.subheader("Resultados hidráulicos y energéticos")
 
-# Primera fila
 c1, c2, c3, c4 = st.columns(4)
+c1.metric("Velocidad media v", f"{res_act['v_ms']:.3f} m/s")
+c2.metric("Número de Reynolds", f"{res_act['Re']:.2e}")
+c3.metric("Factor de fricción f", f"{res_act['f']:.5f}")
+c4.metric("Régimen de flujo", res_act["regimen"])
 
-c1.metric(
-    "Velocidad media v",
-    f"{res_act['v_ms']:.3f} m/s"
-)
-
-c2.metric(
-    "Número de Reynolds",
-    f"{res_act['Re']:.2e}"
-)
-
-c3.metric(
-    "Factor de fricción f",
-    f"{res_act['f']:.5f}"
-)
-
-c4.metric(
-    "Régimen de flujo",
-    res_act["regimen"]
-)
-
-# Segunda fila
 c5, c6, c7, c8 = st.columns(4)
+c5.metric("Pérdidas por fricción hf", f"{res_act['hf_m']:.3f} m")
+c6.metric("Pérdidas localizadas hm", f"{res_act['hm_m']:.3f} m")
+c7.metric("Pérdidas totales hL", f"{res_act['hL_m']:.3f} m")
+c8.metric("Altura neta Hn", f"{res_act['Hn_m']:.3f} m")
 
-c5.metric(
-    "Pérdidas por fricción hf",
-    f"{res_act['hf_m']:.3f} m"
-)
-
-c6.metric(
-    "Pérdidas localizadas hm",
-    f"{res_act['hm_m']:.3f} m"
-)
-
-c7.metric(
-    "Pérdidas totales hL",
-    f"{res_act['hL_m']:.3f} m"
-)
-
-c8.metric(
-    "Altura neta Hn",
-    f"{res_act['Hn_m']:.3f} m"
-)
-
-# Tercera fila
 c9, c10, c11 = st.columns(3)
-
-c9.metric(
-    "Presión manométrica P2",
-    f"{res_act['P2_man_kPa']:.2f} kPa"
-)
-
-c10.metric(
-    "Potencia hidráulica Ph",
-    f"{res_act['Ph_MW']:.3f} MW"
-)
-
-c11.metric(
-    "Potencia eléctrica Pe",
-    f"{res_act['Pe_MW']:.3f} MW"
-)
-
+c9.metric("Presión manométrica P2", f"{res_act['P2_man_kPa']:.2f} kPa")
+c10.metric("Potencia hidráulica Ph", f"{res_act['Ph_MW']:.3f} MW")
+c11.metric("Potencia eléctrica Pe", f"{res_act['Pe_MW']:.3f} MW")
 
 
 col_esq, col_ind = st.columns([1.35, 1.0])
 
 with col_esq:
-
     st.subheader("Esquema del sistema")
-
-    st.image(
-        "hidro.jpeg",
-        use_container_width=True
-    )
-
+    st.image("hidro.jpeg", use_container_width=True)
     st.caption(
         f"Caudal de operación: {res_act['Q_m3s']:.2f} m³/s | "
         f"Altura bruta: {res_act['Hb_m']:.2f} m | "
         f"Altura neta: {res_act['Hn_m']:.2f} m"
     )
-
 
 with col_ind:
     st.subheader("Indicadores de alerta temprana")
@@ -341,161 +292,205 @@ with col_ind:
 
 
 # ==========================================
-# CURVAS DE SENSIBILIDAD
+# CURVAS DE SENSIBILIDAD Y COMPARACIÓN ANALÍTICA
 # ==========================================
 
 st.divider()
-st.subheader("Curvas de sensibilidad del sistema")
-
-# ------------------------------------------
-# 1. BARRIDO DE CAUDAL
-# ------------------------------------------
+st.subheader("Curvas de sensibilidad: modelo con pérdidas vs. analítico ideal")
 
 q_max_plot = max(15.0, Q_nom * 1.4, Q_in * 1.2)
-
 Q_grid = np.linspace(0.2, q_max_plot, 150)
 
-Pe_grid = []
-Hn_grid = []
-hf_grid = []
-hm_grid = []
-hL_grid = []
-P2_grid = []
+Pe_grid, Pe_ideal_grid = [], []
+Hn_grid, Hn_ideal_grid = [], []
+hf_grid, hm_grid, hL_grid = [], [], []
+P2_grid, P2_ideal_grid = [], []
 f_grid = []
-Re_grid = []
 
 for q_val in Q_grid:
-
-    r_tmp = simular_escenario(ParametrosCentral(
+    p_tmp = ParametrosCentral(
         Q=float(q_val), Hb=Hb_in, L=L_in, D=D_in,
         eps=eps_in, rho=rho_in, mu=mu_in, g=g_in,
         sum_K=sum_K_in, eta_t=eta_t_in, eta_g=eta_g_in
-    ))
+    )
+    r_tmp = simular_escenario(p_tmp, sin_perdidas=False)
+    r_id = simular_escenario(p_tmp, sin_perdidas=True)
 
     Pe_grid.append(r_tmp["Pe_MW"])
+    Pe_ideal_grid.append(r_id["Pe_MW"])
     Hn_grid.append(r_tmp["Hn_m"])
+    Hn_ideal_grid.append(r_id["Hn_m"])
     hf_grid.append(r_tmp["hf_m"])
     hm_grid.append(r_tmp["hm_m"])
     hL_grid.append(r_tmp["hL_m"])
     P2_grid.append(r_tmp["P2_man_kPa"])
+    P2_ideal_grid.append(r_id["P2_man_kPa"])
     f_grid.append(r_tmp["f"])
-    Re_grid.append(r_tmp["Re"])
-
-
-# ------------------------------------------
-# 2. BARRIDO DE ALTURA BRUTA
-# ------------------------------------------
 
 Hb_grid = np.linspace(5, 500, 150)
-
-Pe_Hb_grid = []
+Pe_Hb_grid, Pe_Hb_ideal_grid = [], []
 
 for hb_val in Hb_grid:
-
-    r_tmp = simular_escenario(ParametrosCentral(
+    p_hb_tmp = ParametrosCentral(
         Q=Q_in, Hb=float(hb_val), L=L_in, D=D_in,
         eps=eps_in, rho=rho_in, mu=mu_in, g=g_in,
         sum_K=sum_K_in, eta_t=eta_t_in, eta_g=eta_g_in
-    ))
-
-    Pe_Hb_grid.append(r_tmp["Pe_MW"])
-
-
-# ------------------------------------------
-# 3. FIGURAS
-# ------------------------------------------
+    )
+    Pe_Hb_grid.append(simular_escenario(p_hb_tmp, sin_perdidas=False)["Pe_MW"])
+    Pe_Hb_ideal_grid.append(simular_escenario(p_hb_tmp, sin_perdidas=True)["Pe_MW"])
 
 fig_sens, axes = plt.subplots(2, 3, figsize=(16, 9))
-
 fig_sens.patch.set_facecolor("white")
-
 ax1, ax2, ax3, ax4, ax5, ax6 = axes.flatten()
 
-
-# POTENCIA ELECTRICA VS CAUDAL
-
-ax1.plot(Q_grid, Pe_grid, lw=2, label="Pe")
-ax1.scatter(Q_in, res_act["Pe_MW"], zorder=5, label="Punto actual")
-
+# 1. POTENCIA ELECTRICA VS CAUDAL
+ax1.plot(Q_grid, Pe_grid, lw=2, label="Pe (con pérdidas)")
+ax1.plot(Q_grid, Pe_ideal_grid, lw=1.6, ls="--", color="#6B7280", label="Pe analítico ideal (hL=0)")
+ax1.scatter(Q_in, res_act["Pe_MW"], zorder=6, color="#1D4ED8", label="Punto actual")
+ax1.scatter(Q_nom, res_nom["Pe_MW"], zorder=6, marker="^", s=70, color="#059669", label="Punto nominal")
 ax1.set_title("Potencia eléctrica vs. Caudal")
 ax1.set_xlabel("Q (m³/s)")
 ax1.set_ylabel("Pe (MW)")
 ax1.grid(True, alpha=0.3)
-ax1.legend()
+ax1.legend(fontsize=8)
 
-
-# ALTURA NETA VS CAUDAL
-
-ax2.plot(Q_grid, Hn_grid, lw=2, label="Hn")
-ax2.scatter(Q_in, res_act["Hn_m"], zorder=5, label="Punto actual")
-
+# 2. ALTURA NETA VS CAUDAL
+ax2.plot(Q_grid, Hn_grid, lw=2, label="Hn (con pérdidas)")
+ax2.plot(Q_grid, Hn_ideal_grid, lw=1.6, ls="--", color="#6B7280", label="Hb sin pérdidas")
+ax2.scatter(Q_in, res_act["Hn_m"], zorder=6, color="#1D4ED8", label="Punto actual")
+ax2.scatter(Q_nom, res_nom["Hn_m"], zorder=6, marker="^", s=70, color="#059669", label="Punto nominal")
 ax2.set_title("Altura neta vs. Caudal")
 ax2.set_xlabel("Q (m³/s)")
 ax2.set_ylabel("Hn (m)")
 ax2.grid(True, alpha=0.3)
-ax2.legend()
+ax2.legend(fontsize=8)
 
-
-# PERDIDAS DE CARGA VS CAUDAL
-
+# 3. PERDIDAS DE CARGA VS CAUDAL
 ax3.plot(Q_grid, hf_grid, lw=2, label="hf")
 ax3.plot(Q_grid, hm_grid, lw=2, label="hm")
 ax3.plot(Q_grid, hL_grid, lw=2, label="hL")
-
-ax3.scatter(Q_in, res_act["hL_m"], zorder=5)
-
+ax3.scatter(Q_in, res_act["hL_m"], zorder=6, color="#1D4ED8", label="Punto actual (hL)")
+ax3.scatter(Q_nom, res_nom["hL_m"], zorder=6, marker="^", s=70, color="#059669", label="Punto nominal (hL)")
 ax3.set_title("Pérdidas de carga vs. Caudal")
 ax3.set_xlabel("Q (m³/s)")
 ax3.set_ylabel("Pérdidas (m)")
 ax3.grid(True, alpha=0.3)
-ax3.legend()
+ax3.legend(fontsize=8)
 
-
-# PRESION MANOMETRICA VS CAUDAL
-
-ax4.plot(Q_grid, P2_grid, lw=2, label="P2")
-ax4.scatter(Q_in, res_act["P2_man_kPa"], zorder=5,
-            label="Punto actual")
-
+# 4. PRESION MANOMETRICA VS CAUDAL
+ax4.plot(Q_grid, P2_grid, lw=2, label="P2 (con pérdidas)")
+ax4.plot(Q_grid, P2_ideal_grid, lw=1.6, ls="--", color="#6B7280", label="P2 analítico ideal")
+ax4.scatter(Q_in, res_act["P2_man_kPa"], zorder=6, color="#1D4ED8", label="Punto actual")
+ax4.scatter(Q_nom, res_nom["P2_man_kPa"], zorder=6, marker="^", s=70, color="#059669", label="Punto nominal")
 ax4.set_title("Presión manométrica vs. Caudal")
 ax4.set_xlabel("Q (m³/s)")
 ax4.set_ylabel("P2 (kPa)")
 ax4.grid(True, alpha=0.3)
-ax4.legend()
+ax4.legend(fontsize=8)
 
-
-# FACTOR DE FRICCION VS CAUDAL
-
-ax5.plot(Q_grid, f_grid, lw=2, label="f")
-ax5.scatter(Q_in, res_act["f"], zorder=5,
-            label="Punto actual")
-
+# 5. FACTOR DE FRICCION VS CAUDAL
+ax5.plot(Q_grid, f_grid, lw=2, label="f (Swamee-Jain)")
+ax5.scatter(Q_in, res_act["f"], zorder=6, color="#1D4ED8", label="Punto actual")
+ax5.scatter(Q_nom, res_nom["f"], zorder=6, marker="^", s=70, color="#059669", label="Punto nominal")
 ax5.set_title("Factor de fricción vs. Caudal")
 ax5.set_xlabel("Q (m³/s)")
 ax5.set_ylabel("f")
 ax5.grid(True, alpha=0.3)
-ax5.legend()
+ax5.legend(fontsize=8)
 
-
-# POTENCIA ELECTRICA VS ALTURA BRUTA
-
-ax6.plot(Hb_grid, Pe_Hb_grid, lw=2, label="Pe")
-ax6.scatter(Hb_in, res_act["Pe_MW"], zorder=5,
-            label="Punto actual")
-
+# 6. POTENCIA ELECTRICA VS ALTURA BRUTA
+ax6.plot(Hb_grid, Pe_Hb_grid, lw=2, label="Pe (con pérdidas)")
+ax6.plot(Hb_grid, Pe_Hb_ideal_grid, lw=1.6, ls="--", color="#6B7280", label="Pe analítico ideal (hL=0)")
+ax6.scatter(Hb_in, res_act["Pe_MW"], zorder=6, color="#1D4ED8", label="Punto actual")
+ax6.scatter(Hb_nom, res_nom["Pe_MW"], zorder=6, marker="^", s=70, color="#059669", label="Punto nominal")
 ax6.set_title("Potencia eléctrica vs. Altura bruta")
 ax6.set_xlabel("Hb (m)")
 ax6.set_ylabel("Pe (MW)")
 ax6.grid(True, alpha=0.3)
-ax6.legend()
-
-
-# ------------------------------------------
-# 4. FORMATO FINAL
-# ------------------------------------------
+ax6.legend(fontsize=8)
 
 plt.tight_layout()
-
 st.pyplot(fig_sens, use_container_width=True)
-
 plt.close(fig_sens)
+
+
+# ==========================================
+# COMPARACIÓN PARIDAD Y LÍNEAS DE UMBRAL
+# ==========================================
+
+st.divider()
+st.subheader("Comparación analítica y umbrales de alerta temprana")
+
+col_par, col_umb = st.columns(2)
+
+with col_par:
+    # Gráfico de paridad: Potencia simulada vs. analítica ideal (con margen ±10% y ±15%)
+    pe_sim_arr = np.array(Pe_grid)
+    pe_id_arr = np.array(Pe_ideal_grid)
+    max_val = max(float(np.max(pe_id_arr)), float(np.max(pe_sim_arr)), 1.0)
+    x_ref = np.linspace(0, max_val * 1.05, 100)
+
+    fig_p, ax_p = plt.subplots(figsize=(7.5, 4.5))
+    fig_p.patch.set_facecolor("white")
+
+    ax_p.plot(x_ref, x_ref, color="#111827", lw=1.8, label="Igualdad exacta (y = x)")
+    ax_p.plot(x_ref, 0.90 * x_ref, color="#F59E0B", ls="--", lw=1.3, label="Margen -10% (umbral Q/H)")
+    ax_p.plot(x_ref, 0.85 * x_ref, color="#EF4444", ls=":", lw=1.4, label="Margen -15% (umbral P)")
+    ax_p.fill_between(x_ref, 0.90 * x_ref, x_ref, color="#10B981", alpha=0.08)
+
+    ax_p.plot(pe_id_arr, pe_sim_arr, color="#2563EB", lw=2, label="Trayectoria simulada vs. ideal")
+    ax_p.scatter(res_act_ideal["Pe_MW"], res_act["Pe_MW"], color="#1D4ED8", s=75, zorder=6, label="Punto actual")
+    ax_p.scatter(res_nom["Pe_MW"], res_nom["Pe_MW"], color="#059669", marker="^", s=80, zorder=6, label="Punto nominal")
+
+    ax_p.set_title("Paridad de potencia: Simulación vs. Analítico ideal")
+    ax_p.set_xlabel("Pe analítico sin pérdidas (MW)")
+    ax_p.set_ylabel("Pe simulado con pérdidas (MW)")
+    ax_p.set_xlim(0, max_val * 1.05)
+    ax_p.set_ylim(0, max_val * 1.05)
+    ax_p.grid(True, alpha=0.3)
+    ax_p.legend(fontsize=8, loc="upper left")
+    plt.tight_layout()
+    st.pyplot(fig_p, use_container_width=True)
+    plt.close(fig_p)
+
+with col_umb:
+    # Indicadores porcentuales con línea horizontal nominal (100%) y líneas de umbral
+    labels_ind = ["Caudal (IQ)", "Altura neta (IH)", "Potencia (IP)", "Pérdidas (IL)"]
+    vals_ind = [alertas["IQ"][0], alertas["IH"][0], alertas["IP"][0], alertas["IL"][0]]
+    est_ind = [alertas["IQ"][1], alertas["IH"][1], alertas["IP"][1], alertas["IL"][1]]
+
+    color_map = {"Normal": "#10B981", "Advertencia": "#F59E0B", "Crítica": "#EF4444"}
+    pts_cols = [color_map[e] for e in est_ind]
+
+    fig_u, ax_u = plt.subplots(figsize=(7.5, 4.5))
+    fig_u.patch.set_facecolor("white")
+
+    ax_u.axhline(100.0, color="#1D4ED8", lw=1.8, ls="-", label="Referencia nominal (100%)")
+    ax_u.axhline(90.0, color="#10B981", lw=1.2, ls="--", label="Límite Normal Q/H (90%)")
+    ax_u.axhline(80.0, color="#F59E0B", lw=1.3, ls="--", label="Límite Crítico Q/H (80%)")
+    ax_u.axhline(75.0, color="#EF4444", lw=1.3, ls=":", label="Límite Crítico Potencia (75%)")
+    ax_u.axhline(120.0, color="#8B5CF6", lw=1.2, ls="-.", label="Límite Advertencia Pérdidas (120%)")
+    ax_u.axhline(150.0, color="#991B1B", lw=1.2, ls="-.", label="Límite Crítico Pérdidas (150%)")
+
+    ax_u.scatter(labels_ind, vals_ind, c=pts_cols, s=110, edgecolors="black", zorder=6)
+
+    for lbl, val, est in zip(labels_ind, vals_ind, est_ind):
+        ax_u.annotate(
+            f"{val:.1f}%\n({est})",
+            (lbl, val),
+            textcoords="offset points",
+            xytext=(0, 10),
+            ha="center",
+            fontsize=8.5,
+            fontweight="bold",
+        )
+
+    y_top = max(165.0, max(vals_ind) + 20.0)
+    ax_u.set_title("Indicadores frente a referencia nominal y líneas de umbral")
+    ax_u.set_ylabel("Porcentaje respecto al nominal (%)")
+    ax_u.set_ylim(0, y_top)
+    ax_u.grid(True, alpha=0.3)
+    ax_u.legend(fontsize=7.5, loc="upper right", ncol=2)
+    plt.tight_layout()
+    st.pyplot(fig_u, use_container_width=True)
+    plt.close(fig_u)
