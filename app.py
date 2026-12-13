@@ -462,39 +462,6 @@ plt.tight_layout()
 st.pyplot(fig_sens, use_container_width=True)
 plt.close(fig_sens)
 
-st.markdown("**Ecuaciones utilizadas en las curvas de sensibilidad**")
-
-st.markdown("**1. Potencia eléctrica vs. caudal**")
-st.latex(r"P_e=\\eta_t\\eta_g\\rho gQH_n")
-st.markdown("Caso ideal sin pérdidas: se toma \\(h_L=0\\), por lo que \\(H_n=H_b\\).")
-st.latex(r"P_{e,\\mathrm{ideal}}=\\eta_t\\eta_g\\rho gQH_b")
-
-st.markdown("**2. Altura neta vs. caudal**")
-st.latex(r"H_n=H_b-h_L")
-st.markdown("Caso ideal: \\(h_L=0\\) y \\(H_n=H_b\\).")
-
-st.markdown("**3. Pérdidas de carga vs. caudal**")
-st.latex(r"h_f=f\\frac{L}{D}\\frac{v^2}{2g}")
-st.latex(r"h_m=\\sum K\\frac{v^2}{2g}")
-st.latex(r"h_L=h_f+h_m")
-
-st.markdown("**4. Presión manométrica vs. caudal**")
-st.latex(r"P_2=\\rho g\\left(H_n-\\frac{v^2}{2g}\\right)")
-st.markdown("Caso ideal: se utiliza \\(H_n=H_b\\).")
-
-st.markdown("**5. Factor de fricción vs. caudal**")
-st.latex(r"Re=\\frac{\\rho vD}{\\mu}")
-st.markdown("Flujo laminar:")
-st.latex(r"f=\\frac{64}{Re}")
-st.markdown("Flujo turbulento (Swamee–Jain):")
-st.latex(r"f=\\frac{0.25}{\\left[\\log_{10}\\left(\\frac{\\varepsilon}{3.7D}+\\frac{5.74}{Re^{0.9}}\\right)\\right]^2}")
-
-st.markdown("**6. Potencia eléctrica vs. altura bruta**")
-st.latex(r"P_e=\\eta_t\\eta_g\\rho gQ(H_b-h_L)")
-st.markdown("Se mantiene constante el caudal en cada curva.")
-
-st.markdown("En todas las curvas, la velocidad se obtiene mediante la ecuación de continuidad:")
-st.latex(r"v=\\frac{Q}{A},\\qquad A=\\frac{\\pi D^2}{4}")
 
 # ==========================================
 # COMPARACIÓN PARIDAD Y LÍNEAS DE UMBRAL
@@ -561,13 +528,6 @@ with col_par:
     plt.tight_layout()
     st.pyplot(fig_p, use_container_width=True)
     plt.close(fig_p)
-    st.markdown("""
-    **Ecuación utilizada — Paridad de potencia**
-
-    Potencia ideal sin pérdidas: \(P_{e,ideal}=\eta_t\eta_g\rho gQH_b\).  
-    Potencia simulada con pérdidas: \(P_e=\eta_t\eta_g\rho gQ(H_b-h_L)\).  
-    La línea de igualdad corresponde a \(P_e=P_{e,ideal}\).
-    """)
 
 with col_umb:
     # Indicadores porcentuales con línea horizontal nominal (100%) y líneas de umbral
@@ -619,14 +579,5 @@ with col_umb:
     fig_u.subplots_adjust(bottom=0.30)
     st.pyplot(fig_u, use_container_width=True)
     plt.close(fig_u)
-    st.markdown("**Ecuaciones utilizadas — Indicadores porcentuales**")
-    st.markdown("Caudal:")
-    st.latex(r"I_Q=\\frac{Q}{Q_0}\\times100\\%")
-    st.markdown("Altura neta:")
-    st.latex(r"I_H=\\frac{H_n}{H_{n,0}}\\times100\\%")
-    st.markdown("Potencia hidráulica:")
-    st.latex(r"I_P=\\frac{P_h}{P_{h,0}}\\times100\\%")
-    st.markdown("Pérdidas de carga:")
-    st.latex(r"I_L=\\frac{h_L}{h_{L,0}}\\times100\\%")
 
 
